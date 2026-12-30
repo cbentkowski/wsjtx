@@ -49,7 +49,7 @@ jobs:
           update: true
           cache: true
           install: >-
-            git make tar
+            git make tar python
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-gcc-fortran
             mingw-w64-ucrt-x86_64-cmake
@@ -75,47 +75,6 @@ jobs:
       # by Help → Local User Guide.
       - name: Install asciidoctor (Ruby gem)
         run: gem install asciidoctor --no-document
-
-      - name: Cache pFUnit
-        id: pfunit-cache
-        uses: actions/cache@v5
-        with:
-          path: pfunit-prefix
-          key: pfunit-windows-v4.9.0-${{ hashFiles('.github/workflows/build-windows.yml') }}
-
-      - name: Build pFUnit
-        if: steps.pfunit-cache.outputs.cache-hit != 'true'
-        run: |
-          WORKSPACE=$(cygpath "${GITHUB_WORKSPACE}")
-          git config --global core.longpaths true
-          git clone --depth 1 --branch v4.9.0 --recursive \
-            https://github.com/Goddard-Fortran-Ecosystem/pFUnit.git pfunit-src
-          cmake -S pfunit-src -B pfunit-build -G "MSYS Makefiles" \
-            -DSKIP_MPI=YES \
-            -DSKIP_OPENMP=YES \
-            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-            -DCMAKE_INSTALL_PREFIX="${WORKSPACE}/pfunit-prefix"
-          cmake --build pfunit-build -j$(nproc)
-          cmake --install pfunit-build
-
-      - name: Locate pFUnit config
-        id: pfunit
-        run: |
-          WORKSPACE=$(cygpath "${GITHUB_WORKSPACE}")
-          # Locate each sub-package's config directly — MSYS2 pkg-config
-          # interacts badly with multi-entry CMAKE_PREFIX_PATH, so we pass
-          # explicit <pkg>_DIR hints instead.
-          for pkg in PFUNIT GFTL GFTL_SHARED FARGPARSE; do
-            CONFIG=$(find "${WORKSPACE}/pfunit-prefix" -name ${pkg}Config.cmake | head -1)
-            if [ -z "$CONFIG" ]; then
-              echo "ERROR: ${pkg}Config.cmake not found under pfunit-prefix"
-              find "${WORKSPACE}/pfunit-prefix" -maxdepth 3 -type d
-              exit 1
-            fi
-            DIR="$(dirname "$CONFIG")"
-            echo "Found ${pkg}Config.cmake at: $CONFIG"
-            echo "$(echo $pkg | tr '[:upper:]' '[:lower:]')_dir=${DIR}" >> "$GITHUB_OUTPUT"
-          done
 
       - name: Cache Hamlib
         id: hamlib-cache
@@ -176,10 +135,6 @@ jobs:
             -DWSJT_BUILD_TESTS=ON \
             -DWSJT_RELEASE_CHANNEL="${{ inputs.release_channel }}" \
             -DWSJT_RC_NUMBER="${{ inputs.rc_number }}" \
-            -DPFUNIT_DIR="${{ steps.pfunit.outputs.pfunit_dir }}" \
-            -DGFTL_DIR="${{ steps.pfunit.outputs.gftl_dir }}" \
-            -DGFTL_SHARED_DIR="${{ steps.pfunit.outputs.gftl_shared_dir }}" \
-            -DFARGPARSE_DIR="${{ steps.pfunit.outputs.fargparse_dir }}" \
             -Wno-dev
 
       - name: Build
