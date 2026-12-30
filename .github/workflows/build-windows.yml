@@ -78,10 +78,10 @@ jobs:
 
       - name: Cache Hamlib
         id: hamlib-cache
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: hamlib-prefix
-          key: hamlib-windows-${{ inputs.hamlib_branch }}-${{ hashFiles('.github/workflows/build-windows.yml') }}
+          key: hamlib-ucrt64-v1-${{ inputs.hamlib_branch }}
 
       - name: Build Hamlib
         if: steps.hamlib-cache.outputs.cache-hit != 'true'
@@ -92,16 +92,24 @@ jobs:
           git clone --depth 1 --branch "${{ inputs.hamlib_branch }}" \
             https://github.com/Hamlib/Hamlib.git hamlib-src
           cd hamlib-src
+          # Hamlib 4.7.1 uses assert without its header on Windows.
+          sed -i '/^#include <windows.h>/a #include <assert.h>' lib/precise_time.c
           ./bootstrap
           ./configure \
             --prefix="${WORKSPACE}/hamlib-prefix" \
             --enable-shared --disable-static \
             --without-cxx-binding \
             --without-readline \
-            CFLAGS="-DNDEBUG -g -O2 -fdata-sections -ffunction-sections" \
+            CFLAGS="-std=gnu17 -DNDEBUG -g -O2 -fdata-sections -ffunction-sections" \
             LDFLAGS="-Wl,--gc-sections"
           make -j$(nproc)
           make install-strip
+
+      - uses: actions/cache/save@v5
+        if: steps.hamlib-cache.outputs.cache-hit != 'true'
+        with:
+          path: hamlib-prefix
+          key: ${{ steps.hamlib-cache.outputs.cache-primary-key }}
 
       - name: Install OmniRig
         shell: pwsh
